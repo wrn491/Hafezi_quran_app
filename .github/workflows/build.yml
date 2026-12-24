@@ -5,6 +5,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare pages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webp
+          mkdir -p tmp assets/pages
+          for z in zips/*.zip; do unzip -oq "$z" -d "tmp/$(basename "$z" .zip)"; done
+          i=1
+          find tmp -type f \( -iname '*.webp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | sort -V | while read -r f; do
+            out="assets/pages/$(printf %03d $i).webp"
+            case "$f" in
+              *.webp) cp "$f" "$out" ;;
+              *) cwebp -quiet -q 80 "$f" -o "$out" ;;
+            esac
+            i=$((i+1))
+          done
+          echo "Total pages: $(ls assets/pages/*.webp | wc -l)"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -12,7 +28,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: mkdir -p assets/pages
       - run: flutter create --platforms=android --project-name quran_app .
       - run: sed -i 's/android:label="[^"]*"/android:label="Hafezi Quran"/' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get

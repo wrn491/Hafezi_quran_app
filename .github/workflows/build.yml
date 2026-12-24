@@ -10,17 +10,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y webp
           mkdir -p tmp assets/pages
-          for z in zips/*.zip; do unzip -oq "$z" -d "tmp/$(basename "$z" .zip)"; done
-          i=1
-          find tmp -type f \( -iname '*.webp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | sort -V | while read -r f; do
-            out="assets/pages/$(printf %03d $i).webp"
-            case "$f" in
-              *.webp) cp "$f" "$out" ;;
-              *) cwebp -quiet -q 80 "$f" -o "$out" ;;
-            esac
-            i=$((i+1))
+          for z in zips/*.zip; do
+            j=$(basename "$z" .zip | tr -dc 0-9); j=$((10#$j))
+            unzip -oq "$z" -d "tmp/$j"
+            first=9999
+            while read -r f; do
+              n=$(basename "${f%.*}" | tr -dc 0-9); n=$((10#$n))
+              out="assets/pages/$(printf %03d $n).webp"
+              case "$f" in
+                *.webp) cp "$f" "$out" ;;
+                *) cwebp -quiet -q 80 "$f" -o "$out" ;;
+              esac
+              if [ $n -lt $first ]; then first=$n; fi
+            done < <(find "tmp/$j" -type f ! -name '._*' \( -iname '*.webp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \))
+            if [ $j -eq 1 ]; then first=3; fi
+            echo "$j $first" >> assets/pages/juz.txt
           done
-          echo "Total pages: $(ls assets/pages/*.webp | wc -l)"
+          last=$(ls assets/pages/*.webp | sort -V | tail -1)
+          echo "0 $((10#$(basename "$last" .webp)))" >> assets/pages/juz.txt
+          sort -n assets/pages/juz.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

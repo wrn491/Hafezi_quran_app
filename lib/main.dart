@@ -3,14 +3,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const totalPages = 611; // আপনার পৃষ্ঠার সংখ্যা অনুযায়ী বদলান
-const pageRatio = 1080 / 1760; // পৃষ্ঠার ছবির প্রস্থ / উচ্চতা
+int totalPages = 611;
+final juzStart = <int, int>{}; // পারা -> শুরুর পৃষ্ঠা
+const pageRatio = 1080 / 1760;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  try {
+    final text = await rootBundle.loadString('assets/pages/juz.txt');
+    for (final line in text.trim().split('\n')) {
+      final a = line.trim().split(' ').map(int.parse).toList();
+      if (a[0] == 0) {
+        totalPages = a[1];
+      } else {
+        juzStart[a[0]] = a[1];
+      }
+    }
+  } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   runApp(MaterialApp(debugShowCheckedModeBanner: false, home: Reader(prefs)));
+}
+
+String label(int n) {
+  var juz = 0;
+  for (var j = 1; j <= 30; j++) {
+    final s = juzStart[j];
+    if (s != null && s <= n) juz = j;
+  }
+  return juz == 0 ? '$n' : '$n ($juz:${n - juzStart[juz]! + 1})';
 }
 
 class Reader extends StatefulWidget {
@@ -23,23 +44,27 @@ class Reader extends StatefulWidget {
 class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   late final turn = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 600));
+  final zoom = TransformationController();
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
-  int? base; // উল্টানোর সময় শুরুর পৃষ্ঠা
+  int? base;
   bool land = false;
+  int fingers = 1;
+
+  bool get zoomed => zoom.value.getMaxScaleOnAxis() > 1.05;
 
   @override
   void dispose() {
     turn.dispose();
+    zoom.dispose();
     super.dispose();
   }
 
   Future<void> go(int dir) async {
     if (turn.isAnimating) return;
-    final step = land ? 2 : 1;
-    // দুই পৃষ্ঠার ভিউতে ডান পাশে সবসময় বিজোড় পৃষ্ঠা
     final current = land && page.isEven ? page - 1 : page;
-    final target = current + dir * step;
+    final target = current + dir * (land ? 2 : 1);
     if (target < 1 || target > totalPages) return;
+    zoom.value = Matrix4.identity();
     setState(() {
       base = dir > 0 ? current : target;
       turn.value = dir > 0 ? 0 : 1;
@@ -58,15 +83,28 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     final name = n.toString().padLeft(3, '0');
     return ColoredBox(
       color: Colors.white,
-      child: Image.asset('assets/pages/$name.webp',
-          fit: BoxFit.fill,
-          gaplessPlayback: true,
-          errorBuilder: (_, __, ___) => Center(
-              child: Text('পৃষ্ঠা $n', style: const TextStyle(fontSize: 28)))),
+      child: LayoutBuilder(
+        builder: (_, box) => Stack(fit: StackFit.expand, children: [
+          Image.asset('assets/pages/$name.webp',
+              fit: BoxFit.fill,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => Center(
+                  child: Text(n == 1 ? 'القرآن الكريم' : 'পৃষ্ঠা $n',
+                      style: TextStyle(fontSize: box.maxWidth * 0.1)))),
+          if (n > 1)
+            Align(
+              alignment: const Alignment(0, -0.975),
+              child: Text(label(n),
+                  style: TextStyle(
+                      fontSize: box.maxWidth * 0.032,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black)),
+            ),
+        ]),
+      ),
     );
   }
 
-  // মাঝের বাঁধাইয়ের ছায়া
   Widget shaded(int n, {required bool spineRight, double dark = 0}) {
     return Stack(fit: StackFit.expand, children: [
       sheet(n),
@@ -108,9 +146,6 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     final p = base ?? (page.isEven ? page - 1 : page);
     final t = base == null ? 0.0 : Curves.easeInOut.transform(turn.value);
     final shade = sin(t * pi) * 0.25;
-    // বাম পাশ = p+1, ডান পাশ = p
-    Widget left = shaded(base == null ? p + 1 : p + 3, spineRight: true);
-    Widget right = shaded(p, spineRight: false);
     Widget? leftLeaf, rightLeaf;
     if (base != null && t < 0.5) {
       leftLeaf = leaf(shaded(p + 1, spineRight: true, dark: shade), -t * pi,
@@ -124,8 +159,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
             fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [under, if (top != null) top]));
-    final l = half(left, leftLeaf), r = half(right, rightLeaf);
-    return Row(textDirection: TextDirection.ltr, children: [l, r]);
+    return Row(textDirection: TextDirection.ltr, children: [
+      half(shaded(base == null ? p + 1 : p + 3, spineRight: true), leftLeaf),
+      half(shaded(p, spineRight: false), rightLeaf),
+    ]);
   }
 
   @override
@@ -136,24 +173,30 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         land = box.maxWidth > box.maxHeight;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          // ফাঁকা জায়গার বাম অর্ধেক = পরের পৃষ্ঠা, ডান অর্ধেক = আগের পৃষ্ঠা
           onTapUp: (d) => go(d.localPosition.dx < box.maxWidth / 2 ? 1 : -1),
-          // আরবি বইয়ের মতো: ডানে সোয়াইপ করলে পরের পৃষ্ঠা
-          onHorizontalDragEnd: (d) {
-            final v = d.primaryVelocity ?? 0;
-            if (v.abs() > 100) go(v > 0 ? 1 : -1);
-          },
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: land ? pageRatio * 2 : pageRatio,
-              child: GestureDetector(
-                onTap: () {}, // পৃষ্ঠায় স্পর্শ করলে উল্টাবে না
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                      boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 8)]),
-                  child: AnimatedBuilder(
-                      animation: turn,
-                      builder: (_, __) => land ? spread() : single()),
+          child: InteractiveViewer(
+            transformationController: zoom,
+            minScale: 1,
+            maxScale: 4,
+            onInteractionStart: (d) => fingers = d.pointerCount,
+            onInteractionUpdate: (d) => fingers = max(fingers, d.pointerCount),
+            onInteractionEnd: (d) {
+              final v = d.velocity.pixelsPerSecond.dx;
+              if (fingers == 1 && !zoomed && v.abs() > 300) go(v > 0 ? 1 : -1);
+            },
+            child: SizedBox(
+              width: box.maxWidth,
+              height: box.maxHeight,
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: land ? pageRatio * 2 : pageRatio,
+                  child: GestureDetector(
+                    onTap: () {},
+                    onDoubleTap: () => zoom.value = Matrix4.identity(),
+                    child: AnimatedBuilder(
+                        animation: turn,
+                        builder: (_, __) => land ? spread() : single()),
+                  ),
                 ),
               ),
             ),

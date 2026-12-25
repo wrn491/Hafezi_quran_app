@@ -59,6 +59,22 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final juz = TextEditingController();
   final page = TextEditingController();
+  late int mode = widget.prefs.getInt('theme') ?? 0;
+  late bool en = widget.prefs.getBool('english') ?? false;
+
+  String t(String bn, String english) => en ? english : bn;
+
+  ThemeData get theme => ThemeData(
+      colorSchemeSeed: green,
+      brightness: mode == 0 ? Brightness.light : Brightness.dark,
+      scaffoldBackgroundColor: const [
+        Color(0xFFF7F5EE),
+        Color(0xFF151A16),
+        Colors.black
+      ][mode]);
+
+  Color get cardColor =>
+      const [Colors.white, Color(0xFF222923), Color(0xFF0B0B0B)][mode];
 
   void open([int? target]) {
     FocusScope.of(context).unfocus();
@@ -72,11 +88,63 @@ class _HomeState extends State<Home> {
     final p = page.text.trim().isEmpty ? 1 : number(page.text);
     final max = j == 29 ? 24 : j == 30 ? 25 : 20;
     if (j == null || j < 1 || j > 30 || p == null || p < 1 || p > max) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('পারা বা পৃষ্ঠা নাম্বার ঠিক নেই')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(t('পারা বা পৃষ্ঠা নাম্বার ঠিক নেই',
+              'Invalid juz or page number'))));
       return;
     }
     open(juzPage(j) + p - 1);
+  }
+
+  void settings() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(builder: (_, refresh) {
+        void change(VoidCallback f) {
+          setState(f);
+          refresh(() {});
+          widget.prefs.setInt('theme', mode);
+          widget.prefs.setBool('english', en);
+        }
+
+        return Theme(
+          data: theme,
+          child: Material(
+            color: cardColor,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(t('অ্যাপের থিম', 'App theme')),
+                  const SizedBox(height: 8),
+                  SegmentedButton<int>(
+                    segments: [
+                      ButtonSegment(value: 0, label: Text(t('লাইট', 'Light'))),
+                      ButtonSegment(value: 1, label: Text(t('ডার্ক', 'Dark'))),
+                      const ButtonSegment(value: 2, label: Text('AMOLED')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (s) => change(() => mode = s.first),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(t('ভাষা', 'Language')),
+                  const SizedBox(height: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('বাংলা')),
+                      ButtonSegment(value: true, label: Text('English')),
+                    ],
+                    selected: {en},
+                    onSelectionChanged: (s) => change(() => en = s.first),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
   }
 
   Widget input(TextEditingController c, String hint) => Expanded(
@@ -87,14 +155,14 @@ class _HomeState extends State<Home> {
           decoration: InputDecoration(
               hintText: hint,
               filled: true,
-              fillColor: Colors.white,
+              fillColor: cardColor,
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
         ),
       );
 
   Widget card(String title, String sub, VoidCallback tap, [int? no]) => Card(
-        color: Colors.white,
+        color: cardColor,
         margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
         child: ListTile(
           onTap: tap,
@@ -115,72 +183,29 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final juzList = juzData.trim().split('\n');
     final suras = suraData.split(';');
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF7F5EE),
-        body: SafeArea(
-          child: NestedScrollView(
-            headerSliverBuilder: (_, __) => [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(children: [
-                    const Text('لَّا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ',
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontFamily: 'Amiri',
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold,
-                            color: green)),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      input(juz, 'পারা নাম্বার দিন'),
-                      const SizedBox(width: 10),
-                      input(page, 'পৃষ্ঠা নাম্বার দিন'),
-                      IconButton(
-                          onPressed: jump,
-                          icon: const Icon(Icons.arrow_circle_right,
-                              color: green, size: 34)),
-                    ]),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonal(
-                          onPressed: () => open(),
-                          child: const Text('পড়া চালিয়ে যান')),
-                    ),
-                    const TabBar(labelColor: green, tabs: [
-                      Tab(text: 'পারা'),
-                      Tab(text: 'সূরা'),
-                      Tab(text: 'সেভ'),
-                    ]),
-                  ]),
-                ),
-              ),
-            ],
-            body: TabBarView(children: [
-              ListView.builder(
-                  itemCount: juzList.length,
-                  itemBuilder: (_, i) {
-                    final a = juzList[i].split('|');
-                    return card(a[0], '${a[1]} - ${a[2]}',
-                        () => open(i == 0 ? 2 : juzPage(i + 1)), i + 1);
-                  }),
-              ListView.builder(
-                  itemCount: suras.length,
-                  itemBuilder: (_, i) {
-                    final a = suras[i].split(',');
-                    final type = a[2] == 'm' ? 'مكية' : 'مدنية';
-                    return card(a[1], '$type : ${a[3]} آيات',
-                        () => open(int.parse(a[0])));
-                  }),
-              Saved(widget.prefs),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-}
+    final accent = mode == 0 ? green : const Color(0xFF81C784);
+    return Theme(
+      data: theme,
+      child: DefaultTabController(
+        length: 3,
+        child: Scaffold(
+          body: SafeArea(
+            child: NestedScrollView(
+              headerSliverBuilder: (_, __) => [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton(
+                            onPressed: settings,
+                            icon: Icon(Icons.settings, color: accent)),
+                      ),
+                      Text('لَّا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ',
+                          textDirection: TextDirection.rtl,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontFamily: 'Amiri',
+                              fontSize: 32,
+                              fontWeight: FontWeight.bold,

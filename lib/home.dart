@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 
-const green = Color(0xFF2E7D32);
-
 // নাম|শুরুর সূরা-আয়াত|শেষ সূরা-আয়াত
 const juzData = '''
 آلم|الفاتحة (1:1)|البقرة (2:141)
@@ -48,8 +46,8 @@ const suraData =
 
 int juzPage(int j) => j == 1 ? 3 : j == 30 ? 587 : 20 * j - 17;
 
-int? number(String s) => int.tryParse(
-    s.trim().replaceAllMapped(RegExp('[০-৯]'), (m) => '${m[0]!.codeUnitAt(0) - 0x09E6}'));
+int? number(String s) => int.tryParse(s.trim().replaceAllMapped(
+    RegExp('[০-৯]'), (m) => '${m[0]!.codeUnitAt(0) - 0x09E6}'));
 
 class Home extends StatefulWidget {
   const Home(this.prefs, {super.key});
@@ -72,7 +70,7 @@ class _HomeState extends State<Home> {
   void jump() {
     final j = number(juz.text);
     final p = page.text.trim().isEmpty ? 1 : number(page.text);
-    final max = j == 1 ? 20 : j == 29 ? 24 : j == 30 ? 25 : 20;
+    final max = j == 29 ? 24 : j == 30 ? 25 : 20;
     if (j == null || j < 1 || j > 30 || p == null || p < 1 || p > max) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('পারা বা পৃষ্ঠা নাম্বার ঠিক নেই')));
@@ -90,7 +88,8 @@ class _HomeState extends State<Home> {
               hintText: hint,
               filled: true,
               fillColor: Colors.white,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
         ),
       );
 
@@ -103,7 +102,9 @@ class _HomeState extends State<Home> {
           title: Text(title,
               textDirection: TextDirection.rtl,
               style: const TextStyle(
-                  fontFamily: 'Amiri', fontSize: 27, fontWeight: FontWeight.bold)),
+                  fontFamily: 'Amiri',
+                  fontSize: 27,
+                  fontWeight: FontWeight.bold)),
           subtitle: Text(sub,
               textDirection: TextDirection.rtl,
               style: const TextStyle(fontFamily: 'Amiri', fontSize: 15)),
@@ -174,8 +175,8 @@ class _HomeState extends State<Home> {
                     final type = a[2] == 'm' ? 'مكية' : 'مدنية';
                     return card(a[1], '$type : ${a[3]} آيات',
                         () => open(int.parse(a[0])));
-                  })
-             Saved(widget.prefs),
+                  }),
+              Saved(widget.prefs),
             ]),
           ),
         ),

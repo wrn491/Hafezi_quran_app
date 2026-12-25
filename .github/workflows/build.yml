@@ -13,16 +13,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y imagemagick webp
-          mkdir -p tmp assets/pages
-          for z in zips/*.zip; do
-            unzip -oq "$z" -d "tmp/$(basename "$z" .zip)"
-          done
-          find tmp -type f ! -name '._*' \( -iname '*.webp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | while read -r f; do
-            n=$(basename "${f%.*}" | tr -dc 0-9); n=$((10#$n))
-            convert "$f" -resize '900>' -strip -quality 50 "assets/pages/$(printf %03d $n).webp"
-          done
-          last=$(ls assets/pages/*.webp | sort -V | tail -1)
-          echo "0 $((10#$(basename "$last" .webp)))" > assets/pages/juz.txt
+          git clone --depth 1 https://github.com/Sany655/quran-hafezi-imdadia /tmp/src
+          mkdir -p assets/pages
+          ls /tmp/src/assets/pages/page_*.jpg | xargs -P 4 -I{} sh -c 'n=$(basename {} .jpg); convert {} -resize "900>" -colorspace Gray -colors 4 -define webp:lossless=true assets/pages/${n#page_}.webp'
+          echo "0 612" > assets/pages/juz.txt
           du -sh assets/pages
       - uses: actions/setup-java@v4
         with:

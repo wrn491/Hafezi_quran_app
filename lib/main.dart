@@ -5,8 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'home.dart';
 
 int totalPages = 611;
-final juzStart = <int, int>{}; // পারা -> শুরুর পৃষ্ঠা
 const pageRatio = 1080 / 1760;
+const green = Color(0xFF2E7D32);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,22 +14,20 @@ Future<void> main() async {
   try {
     final text = await rootBundle.loadString('assets/pages/juz.txt');
     for (final line in text.trim().split('\n')) {
-      final a = line.trim().split(' ').map(int.parse).toList();
-      if (a[0] == 0) {
-        totalPages = a[1];
-      } else {
-        juzStart[a[0]] = a[1];
-      }
+      final a = line.trim().split(' ');
+      if (a[0] == '0') totalPages = int.parse(a[1]);
     }
   } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: Home(prefs)));
+  runApp(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(colorSchemeSeed: green),
+      home: Home(prefs)));
 }
 
 String label(int n) {
   if (n < 3 || n > 611) return '$n';
-  var juz = n < 23 ? 1 : (n + 17) ~/ 20;
-  if (juz > 30 || (juz == 30 && n < 587)) juz = n < 587 ? 29 : 30;
+  final juz = n < 23 ? 1 : n >= 587 ? 30 : min((n + 17) ~/ 20, 29);
   final start = juz == 1 ? 3 : juz == 30 ? 587 : 20 * juz - 17;
   return '$n ($juz:${n - start + 1})';
 }
@@ -46,17 +44,38 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
       vsync: this, duration: const Duration(milliseconds: 600));
   final zoom = TransformationController();
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
+  late bool dark = widget.prefs.getBool('dark') ?? false;
+  late List<String> marks = widget.prefs.getStringList('marks') ?? [];
   int? base;
   bool land = false;
+  bool bars = false;
+  bool zoomed = false;
   int fingers = 1;
-
-  bool get zoomed => zoom.value.getMaxScaleOnAxis() > 1.05;
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     turn.dispose();
     zoom.dispose();
     super.dispose();
+  }
+
+  void toggleBars() {
+    setState(() => bars = !bars);
+    SystemChrome.setEnabledSystemUIMode(
+        bars ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
+  }
+
+  void resetZoom() {
+    zoom.value = Matrix4.identity();
+    setState(() => zoomed = false);
+  }
+
+  void jump(int n) {
+    if (turn.isAnimating) return;
+    resetZoom();
+    setState(() => page = n);
+    widget.prefs.setInt('page', n);
   }
 
   Future<void> go(int dir) async {
@@ -64,7 +83,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     final current = land && page.isEven ? page - 1 : page;
     final target = current + dir * (land ? 2 : 1);
     if (target < 1 || target > totalPages) return;
-    zoom.value = Matrix4.identity();
+    resetZoom();
     setState(() {
       base = dir > 0 ? current : target;
       turn.value = dir > 0 ? 0 : 1;
@@ -78,6 +97,13 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     widget.prefs.setInt('page', page);
   }
 
+  void toggleMark() {
+    setState(() {
+      if (!marks.remove('$page')) marks.add('$page');
+    });
+    widget.prefs.setStringList('marks', marks);
+  }
+
   Widget sheet(int n) {
     if (n > totalPages) return const ColoredBox(color: Colors.white);
     final name = n.toString().padLeft(3, '0');
@@ -88,10 +114,8 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
           Image.asset('assets/pages/$name.webp',
               fit: BoxFit.fill,
               gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => Center(
-                  child: Text(n == 1 ? 'القرآن الكريم' : 'পৃষ্ঠা $n',
-                      style: TextStyle(fontSize: box.maxWidth * 0.1)))),
-          if (n > 1)
+              errorBuilder: (_, __, ___) => Center(child: Text('$n'))),
+          if (n > 2)
             Align(
               alignment: const Alignment(0, -0.975),
               child: Text(label(n),
@@ -105,7 +129,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget shaded(int n, {required bool spineRight, double dark = 0}) {
+  Widget shaded(int n, {required bool spineRight, double shade = 0}) {
     return Stack(fit: StackFit.expand, children: [
       sheet(n),
       DecoratedBox(
@@ -118,7 +142,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
           ),
         ),
       ),
-      ColoredBox(color: Colors.black.withOpacity(dark)),
+      ColoredBox(color: Colors.black.withOpacity(shade)),
     ]);
   }
 
@@ -137,7 +161,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     return Stack(fit: StackFit.expand, children: [
       shaded(p + 1, spineRight: true),
       if (t < 1)
-        leaf(shaded(p, spineRight: true, dark: t * 0.3), -t * pi / 2,
+        leaf(shaded(p, spineRight: true, shade: t * 0.3), -t * pi / 2,
             Alignment.centerRight),
     ]);
   }
@@ -145,13 +169,13 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   Widget spread() {
     final p = base ?? (page.isEven ? page - 1 : page);
     final t = base == null ? 0.0 : Curves.easeInOut.transform(turn.value);
-    final shade = sin(t * pi) * 0.25;
+    final s = sin(t * pi) * 0.25;
     Widget? leftLeaf, rightLeaf;
     if (base != null && t < 0.5) {
-      leftLeaf = leaf(shaded(p + 1, spineRight: true, dark: shade), -t * pi,
+      leftLeaf = leaf(shaded(p + 1, spineRight: true, shade: s), -t * pi,
           Alignment.centerRight);
     } else if (base != null) {
-      rightLeaf = leaf(shaded(p + 2, spineRight: false, dark: shade),
+      rightLeaf = leaf(shaded(p + 2, spineRight: false, shade: s),
           (1 - t) * pi, Alignment.centerLeft);
     }
     Widget half(Widget under, Widget? top) => Expanded(
@@ -165,44 +189,112 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     ]);
   }
 
+  Widget button(IconData icon, VoidCallback tap) => IconButton(
+      onPressed: tap, icon: Icon(icon, color: Colors.white, size: 30));
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: LayoutBuilder(builder: (context, box) {
-        land = box.maxWidth > box.maxHeight;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => go(d.localPosition.dx < box.maxWidth / 2 ? 1 : -1),
-          child: InteractiveViewer(
-            transformationController: zoom,
-            minScale: 1,
-            maxScale: 4,
-            onInteractionStart: (d) => fingers = d.pointerCount,
-            onInteractionUpdate: (d) => fingers = max(fingers, d.pointerCount),
-            onInteractionEnd: (d) {
-              final v = d.velocity.pixelsPerSecond.dx;
-              if (fingers == 1 && !zoomed && v.abs() > 300) go(v > 0 ? 1 : -1);
-            },
-            child: SizedBox(
-              width: box.maxWidth,
-              height: box.maxHeight,
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: land ? pageRatio * 2 : pageRatio,
-                  child: GestureDetector(
-                    onTap: () {},
-                    onDoubleTap: () => zoom.value = Matrix4.identity(),
-                    child: AnimatedBuilder(
-                        animation: turn,
-                        builder: (_, __) => land ? spread() : single()),
-                  ),
+    const barColor = Color(0xEE1B3A20);
+    final pad = MediaQuery.of(context).viewPadding;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: dark ? Colors.black : Colors.white,
+        body: LayoutBuilder(builder: (context, box) {
+          land = box.maxWidth > box.maxHeight;
+          final book = Center(
+            child: AspectRatio(
+              aspectRatio: land ? pageRatio * 2 : pageRatio,
+              child: AnimatedBuilder(
+                  animation: turn,
+                  builder: (_, __) => land ? spread() : single()),
+            ),
+          );
+          return Stack(children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: toggleBars,
+              onDoubleTap: zoomed ? resetZoom : null,
+              child: InteractiveViewer(
+                transformationController: zoom,
+                minScale: 1,
+                maxScale: 4,
+                onInteractionStart: (d) => fingers = d.pointerCount,
+                onInteractionUpdate: (d) =>
+                    fingers = max(fingers, d.pointerCount),
+                onInteractionEnd: (d) {
+                  final z = zoom.value.getMaxScaleOnAxis() > 1.05;
+                  setState(() => zoomed = z);
+                  final v = d.velocity.pixelsPerSecond.dx;
+                  if (fingers == 1 && !z && v.abs() > 200) go(v > 0 ? 1 : -1);
+                },
+                child: SizedBox(
+                  width: box.maxWidth,
+                  height: box.maxHeight,
+                  child: dark
+                      ? ColorFiltered(
+                          colorFilter: const ColorFilter.matrix(<double>[
+                            -1, 0, 0, 0, 255,
+                            0, -1, 0, 0, 255,
+                            0, 0, -1, 0, 255,
+                            0, 0, 0, 1, 0,
+                          ]),
+                          child: book)
+                      : book,
                 ),
               ),
             ),
-          ),
-        );
-      }),
+            if (bars)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  color: barColor,
+                  padding: EdgeInsets.only(top: pad.top),
+                  child: Row(children: [
+                    button(Icons.arrow_back, () => Navigator.pop(context)),
+                    const Expanded(
+                        child: Text('Hafezi Quran',
+                            style: TextStyle(
+                                color: Colors.white, fontSize: 20))),
+                    button(dark ? Icons.light_mode : Icons.dark_mode, () {
+                      setState(() => dark = !dark);
+                      widget.prefs.setBool('dark', dark);
+                    }),
+                    button(
+                        marks.contains('$page')
+                            ? Icons.bookmark_added
+                            : Icons.bookmark_add_outlined,
+                        toggleMark),
+                  ]),
+                ),
+              ),
+            if (bars)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  color: barColor,
+                  padding: EdgeInsets.only(bottom: pad.bottom),
+                  child: Row(
+                      textDirection: TextDirection.ltr,
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        button(Icons.keyboard_double_arrow_left,
+                            () => jump(totalPages)),
+                        button(Icons.chevron_left, () => go(1)),
+                        Chip(label: Text('$page')),
+                        button(Icons.chevron_right, () => go(-1)),
+                        button(Icons.keyboard_double_arrow_right,
+                            () => jump(1)),
+                      ]),
+                ),
+              ),
+          ]);
+        }),
+      ),
     );
   }
 }

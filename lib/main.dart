@@ -38,7 +38,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
       vsync: this, duration: const Duration(milliseconds: 600));
   final zoom = TransformationController();
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
-  late bool dark = (widget.prefs.getInt('theme') ?? 0) > 0;
+  late bool dark = widget.prefs.getBool('dark') ?? false;
   late List<String> marks = widget.prefs.getStringList('marks') ?? [];
   int? base;
   bool land = false;
@@ -98,10 +98,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     widget.prefs.setInt('page', page);
   }
 
+  // শুধু কোরআনের পৃষ্ঠার ডার্ক মোড, অ্যাপের থিম থেকে আলাদা
   void toggleDark() {
     setState(() => dark = !dark);
-    widget.prefs.setInt(
-        'theme', dark ? widget.prefs.getInt('darkTheme') ?? 1 : 0);
+    widget.prefs.setBool('dark', dark);
   }
 
   void toggleMark(int n) {

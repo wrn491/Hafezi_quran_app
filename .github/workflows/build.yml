@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-              - name: Get font
+      - name: Get font
         run: |
           mkdir -p assets/fonts
           curl -fL -o assets/fonts/Amiri-Bold.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf
@@ -17,7 +17,6 @@ jobs:
           for z in zips/*.zip; do
             j=$(basename "$z" .zip | tr -dc 0-9); j=$((10#$j))
             unzip -oq "$z" -d "tmp/$j"
-            first=9999
             while read -r f; do
               n=$(basename "${f%.*}" | tr -dc 0-9); n=$((10#$n))
               out="assets/pages/$(printf %03d $n).webp"
@@ -25,14 +24,10 @@ jobs:
                 *.webp) cp "$f" "$out" ;;
                 *) cwebp -quiet -q 80 "$f" -o "$out" ;;
               esac
-              if [ $n -lt $first ]; then first=$n; fi
             done < <(find "tmp/$j" -type f ! -name '._*' \( -iname '*.webp' -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \))
-            if [ $j -eq 1 ]; then first=3; fi
-            echo "$j $first" >> assets/pages/juz.txt
           done
           last=$(ls assets/pages/*.webp | sort -V | tail -1)
-          echo "0 $((10#$(basename "$last" .webp)))" >> assets/pages/juz.txt
-          sort -n assets/pages/juz.txt
+          echo "0 $((10#$(basename "$last" .webp)))" > assets/pages/juz.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

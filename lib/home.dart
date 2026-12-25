@@ -76,6 +76,8 @@ class _HomeState extends State<Home> {
   Color get cardColor =>
       const [Colors.white, Color(0xFF222923), Color(0xFF0B0B0B)][mode];
 
+  Color get accent => mode == 0 ? green : const Color(0xFF81C784);
+
   void open([int? target]) {
     FocusScope.of(context).unfocus();
     if (target != null) widget.prefs.setInt('page', target);
@@ -179,83 +181,87 @@ class _HomeState extends State<Home> {
         ),
       );
 
+  // উপরের স্থির অংশ
+  Widget header() => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+                onPressed: settings,
+                icon: Icon(Icons.settings, color: accent)),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('لَّا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ',
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: accent)),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            input(juz, t('পারা নাম্বার', 'Juz')),
+            const SizedBox(width: 10),
+            input(page, t('পৃষ্ঠা নাম্বার', 'Page')),
+            IconButton(
+                onPressed: jump,
+                icon: Icon(Icons.arrow_circle_right, color: accent, size: 34)),
+          ]),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonal(
+                onPressed: () => open(),
+                child: Text(t('পড়া চালিয়ে যান', 'Continue reading'))),
+          ),
+          TabBar(labelColor: accent, tabs: [
+            Tab(text: t('পারা', 'Juz')),
+            Tab(text: t('সূরা', 'Surah')),
+            Tab(text: t('সেভ', 'Saved')),
+          ]),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final juzList = juzData.trim().split('\n');
     final suras = suraData.split(';');
-    final accent = mode == 0 ? green : const Color(0xFF81C784);
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final lists = TabBarView(children: [
+      ListView.builder(
+          itemCount: juzList.length,
+          itemBuilder: (_, i) {
+            final a = juzList[i].split('|');
+            return card(a[0], '${a[1]} - ${a[2]}',
+                () => open(i == 0 ? 2 : juzPage(i + 1)), i + 1);
+          }),
+      ListView.builder(
+          itemCount: suras.length,
+          itemBuilder: (_, i) {
+            final a = suras[i].split(',');
+            final type = a[2] == 'm' ? 'مكية' : 'مدنية';
+            return card(a[1], '$type : ${a[3]} آيات',
+                () => open(int.parse(a[0])));
+          }),
+      SavedList(widget.prefs, en),
+    ]);
     return Theme(
       data: theme,
       child: DefaultTabController(
         length: 3,
         child: Scaffold(
+          resizeToAvoidBottomInset: !portrait,
           body: SafeArea(
-            child: NestedScrollView(
-              headerSliverBuilder: (_, __) => [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                            onPressed: settings,
-                            icon: Icon(Icons.settings, color: accent)),
-                      ),
-                      Text('لَّا يَمَسُّهُ إِلَّا الْمُطَهَّرُونَ',
-                          textDirection: TextDirection.rtl,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 32,
-                              fontWeight: FontWeight.bold,
-                              color: accent)),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        input(juz, t('পারা নাম্বার দিন', 'Juz number')),
-                        const SizedBox(width: 10),
-                        input(page, t('পৃষ্ঠা নাম্বার দিন', 'Page number')),
-                        IconButton(
-                            onPressed: jump,
-                            icon: Icon(Icons.arrow_circle_right,
-                                color: accent, size: 34)),
-                      ]),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonal(
-                            onPressed: () => open(),
-                            child: Text(
-                                t('পড়া চালিয়ে যান', 'Continue reading'))),
-                      ),
-                      TabBar(labelColor: accent, tabs: [
-                        Tab(text: t('পারা', 'Juz')),
-                        Tab(text: t('সূরা', 'Surah')),
-                        Tab(text: t('সেভ', 'Saved')),
-                      ]),
-                    ]),
-                  ),
-                ),
-              ],
-              body: TabBarView(children: [
-                ListView.builder(
-                    itemCount: juzList.length,
-                    itemBuilder: (_, i) {
-                      final a = juzList[i].split('|');
-                      return card(a[0], '${a[1]} - ${a[2]}',
-                          () => open(i == 0 ? 2 : juzPage(i + 1)), i + 1);
-                    }),
-                ListView.builder(
-                    itemCount: suras.length,
-                    itemBuilder: (_, i) {
-                      final a = suras[i].split(',');
-                      final type = a[2] == 'm' ? 'مكية' : 'مدنية';
-                      return card(a[1], '$type : ${a[3]} آيات',
-                          () => open(int.parse(a[0])));
-                    }),
-                SavedList(widget.prefs, en),
-              ]),
-            ),
+            // খাড়া অবস্থায় মাথার অংশ স্থির; আড়াআড়িতে জায়গা কম, তাই স্ক্রল হয়
+            child: portrait
+                ? Column(children: [header(), Expanded(child: lists)])
+                : NestedScrollView(
+                    headerSliverBuilder: (_, __) =>
+                        [SliverToBoxAdapter(child: header())],
+                    body: lists),
           ),
         ),
       ),
@@ -274,7 +280,7 @@ class SavedList extends StatefulWidget {
 class _SavedListState extends State<SavedList> {
   @override
   Widget build(BuildContext context) {
-    ModalRoute.of(context);
+    ModalRoute.of(context); // ফিরে এলে তালিকা নতুন করে দেখায়
     final marks = widget.prefs.getStringList('marks') ?? [];
     marks.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
     if (marks.isEmpty) {
@@ -285,8 +291,8 @@ class _SavedListState extends State<SavedList> {
       for (final m in marks)
         ListTile(
           leading: const Icon(Icons.bookmark, color: green),
-          title: Text(
-              '${widget.en ? 'Page' : 'পৃষ্ঠা'} ${label(int.parse(m))}'),
+          title:
+              Text('${widget.en ? 'Page' : 'পৃষ্ঠা'} ${label(int.parse(m))}'),
           trailing: IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: () async {

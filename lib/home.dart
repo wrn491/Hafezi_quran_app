@@ -209,3 +209,99 @@ class _HomeState extends State<Home> {
                               fontFamily: 'Amiri',
                               fontSize: 32,
                               fontWeight: FontWeight.bold,
+                              color: accent)),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        input(juz, t('পারা নাম্বার দিন', 'Juz number')),
+                        const SizedBox(width: 10),
+                        input(page, t('পৃষ্ঠা নাম্বার দিন', 'Page number')),
+                        IconButton(
+                            onPressed: jump,
+                            icon: Icon(Icons.arrow_circle_right,
+                                color: accent, size: 34)),
+                      ]),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonal(
+                            onPressed: () => open(),
+                            child: Text(
+                                t('পড়া চালিয়ে যান', 'Continue reading'))),
+                      ),
+                      TabBar(labelColor: accent, tabs: [
+                        Tab(text: t('পারা', 'Juz')),
+                        Tab(text: t('সূরা', 'Surah')),
+                        Tab(text: t('সেভ', 'Saved')),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ],
+              body: TabBarView(children: [
+                ListView.builder(
+                    itemCount: juzList.length,
+                    itemBuilder: (_, i) {
+                      final a = juzList[i].split('|');
+                      return card(a[0], '${a[1]} - ${a[2]}',
+                          () => open(i == 0 ? 2 : juzPage(i + 1)), i + 1);
+                    }),
+                ListView.builder(
+                    itemCount: suras.length,
+                    itemBuilder: (_, i) {
+                      final a = suras[i].split(',');
+                      final type = a[2] == 'm' ? 'مكية' : 'مدنية';
+                      return card(a[1], '$type : ${a[3]} آيات',
+                          () => open(int.parse(a[0])));
+                    }),
+                SavedList(widget.prefs, en),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SavedList extends StatefulWidget {
+  const SavedList(this.prefs, this.en, {super.key});
+  final SharedPreferences prefs;
+  final bool en;
+  @override
+  State<SavedList> createState() => _SavedListState();
+}
+
+class _SavedListState extends State<SavedList> {
+  @override
+  Widget build(BuildContext context) {
+    ModalRoute.of(context);
+    final marks = widget.prefs.getStringList('marks') ?? [];
+    marks.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+    if (marks.isEmpty) {
+      return Center(
+          child: Text(widget.en ? 'No bookmarks' : 'কোনো বুকমার্ক নেই'));
+    }
+    return ListView(children: [
+      for (final m in marks)
+        ListTile(
+          leading: const Icon(Icons.bookmark, color: green),
+          title: Text(
+              '${widget.en ? 'Page' : 'পৃষ্ঠা'} ${label(int.parse(m))}'),
+          trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                marks.remove(m);
+                await widget.prefs.setStringList('marks', marks);
+                if (mounted) setState(() {});
+              }),
+          onTap: () async {
+            await widget.prefs.setInt('page', int.parse(m));
+            if (!context.mounted) return;
+            await Navigator.push(context,
+                MaterialPageRoute(builder: (_) => Reader(widget.prefs)));
+            if (mounted) setState(() {});
+          },
+        ),
+    ]);
+  }
+}

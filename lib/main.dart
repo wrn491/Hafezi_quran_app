@@ -26,12 +26,11 @@ Future<void> main() async {
 }
 
 String label(int n) {
-  var juz = 0;
-  for (var j = 1; j <= 30; j++) {
-    final s = juzStart[j];
-    if (s != null && s <= n) juz = j;
-  }
-  return juz == 0 ? '$n' : '$n ($juz:${n - juzStart[juz]! + 1})';
+  if (n < 3 || n > 611) return '$n';
+  var juz = n < 23 ? 1 : (n + 17) ~/ 20;
+  if (juz > 30 || (juz == 30 && n < 587)) juz = n < 587 ? 29 : 30;
+  final start = juz == 1 ? 3 : 20 * juz - 17;
+  return '$n ($juz:${n - start + 1})';
 }
 
 class Reader extends StatefulWidget {

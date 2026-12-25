@@ -17,7 +17,6 @@ jobs:
           mkdir -p assets/pages
           ls /tmp/src/assets/pages/page_*.jpg | xargs -P 4 -I{} sh -c 'n=$(basename {} .jpg); convert {} -resize "900>" -colorspace Gray -colors 4 -define webp:lossless=true assets/pages/${n#page_}.webp'
           echo "0 612" > assets/pages/juz.txt
-          du -sh assets/pages
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,6 +26,12 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name quran_app .
       - run: sed -i 's/android:label="[^"]*"/android:label="Hafezi Quran"/' android/app/src/main/AndroidManifest.xml
+      - name: App icon
+        run: |
+          convert icon.png -alpha set -fuzz 10% -fill none -draw 'color 0,0 floodfill' -draw 'color %[fx:w-1],0 floodfill' -draw 'color 0,%[fx:h-1] floodfill' -draw 'color %[fx:w-1],%[fx:h-1] floodfill' /tmp/icon.png
+          for s in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            convert /tmp/icon.png -resize ${s#*:}x${s#*:} android/app/src/main/res/mipmap-${s%:*}/ic_launcher.png
+          done
       - run: flutter pub get
       - run: flutter build apk --release --split-per-abi
       - uses: actions/upload-artifact@v4

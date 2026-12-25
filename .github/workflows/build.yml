@@ -5,6 +5,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+              - name: Get font
+        run: |
+          mkdir -p assets/fonts
+          curl -fL -o assets/fonts/Amiri-Bold.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/Amiri-Bold.ttf
       - name: Prepare pages
         run: |
           sudo apt-get update

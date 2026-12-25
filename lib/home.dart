@@ -78,11 +78,14 @@ class _HomeState extends State<Home> {
 
   Color get accent => mode == 0 ? green : const Color(0xFF81C784);
 
-  void open([int? target]) {
+  Future<void> open([int? target]) async {
     FocusScope.of(context).unfocus();
-    if (target != null) widget.prefs.setInt('page', target);
-    Navigator.push(
+    if (target != null) await widget.prefs.setInt('page', target);
+    if (!mounted) return;
+    await Navigator.push(
         context, MaterialPageRoute(builder: (_) => Reader(widget.prefs)));
+    // রিডারে থিম বা বুকমার্ক বদলালে হোমে সাথে সাথে দেখায়
+    if (mounted) setState(() => mode = widget.prefs.getInt('theme') ?? 0);
   }
 
   void jump() {
@@ -90,6 +93,7 @@ class _HomeState extends State<Home> {
     final p = page.text.trim().isEmpty ? 1 : number(page.text);
     final max = j == 29 ? 24 : j == 30 ? 25 : 20;
     if (j == null || j < 1 || j > 30 || p == null || p < 1 || p > max) {
+      FocusScope.of(context).unfocus();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(t('পারা বা পৃষ্ঠা নাম্বার ঠিক নেই',
               'Invalid juz or page number'))));
@@ -107,6 +111,7 @@ class _HomeState extends State<Home> {
           setState(f);
           refresh(() {});
           widget.prefs.setInt('theme', mode);
+          if (mode > 0) widget.prefs.setInt('darkTheme', mode);
           widget.prefs.setBool('english', en);
         }
 
@@ -246,7 +251,7 @@ class _HomeState extends State<Home> {
             return card(a[1], '$type : ${a[3]} آيات',
                 () => open(int.parse(a[0])));
           }),
-      SavedList(widget.prefs, en),
+      SavedList(widget.prefs, en, open),
     ]);
     return Theme(
       data: theme,
@@ -257,7 +262,14 @@ class _HomeState extends State<Home> {
           body: SafeArea(
             // খাড়া অবস্থায় মাথার অংশ স্থির; আড়াআড়িতে জায়গা কম, তাই স্ক্রল হয়
             child: portrait
-                ? Column(children: [header(), Expanded(child: lists)])
+                ? Column(children: [
+                    // ছায়াসহ স্থির অংশ, তালিকা এর নিচ দিয়ে যায়
+                    Material(
+                        color: theme.scaffoldBackgroundColor,
+                        elevation: 3,
+                        child: header()),
+                    Expanded(child: lists),
+                  ])
                 : NestedScrollView(
                     headerSliverBuilder: (_, __) =>
                         [SliverToBoxAdapter(child: header())],
@@ -270,9 +282,10 @@ class _HomeState extends State<Home> {
 }
 
 class SavedList extends StatefulWidget {
-  const SavedList(this.prefs, this.en, {super.key});
+  const SavedList(this.prefs, this.en, this.onOpen, {super.key});
   final SharedPreferences prefs;
   final bool en;
+  final void Function(int page) onOpen;
   @override
   State<SavedList> createState() => _SavedListState();
 }
@@ -280,8 +293,7 @@ class SavedList extends StatefulWidget {
 class _SavedListState extends State<SavedList> {
   @override
   Widget build(BuildContext context) {
-    ModalRoute.of(context); // ফিরে এলে তালিকা নতুন করে দেখায়
-    final marks = widget.prefs.getStringList('marks') ?? [];
+    final marks = [...?widget.prefs.getStringList('marks')];
     marks.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
     if (marks.isEmpty) {
       return Center(
@@ -300,13 +312,7 @@ class _SavedListState extends State<SavedList> {
                 await widget.prefs.setStringList('marks', marks);
                 if (mounted) setState(() {});
               }),
-          onTap: () async {
-            await widget.prefs.setInt('page', int.parse(m));
-            if (!context.mounted) return;
-            await Navigator.push(context,
-                MaterialPageRoute(builder: (_) => Reader(widget.prefs)));
-            if (mounted) setState(() {});
-          },
+          onTap: () => widget.onOpen(int.parse(m)),
         ),
     ]);
   }

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'home.dart';
 
 int totalPages = 612;
@@ -37,7 +38,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
       vsync: this, duration: const Duration(milliseconds: 600));
   final zoom = TransformationController();
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
-  late bool dark = widget.prefs.getBool('dark') ?? false;
+  late bool dark = (widget.prefs.getInt('theme') ?? 0) > 0;
   late List<String> marks = widget.prefs.getStringList('marks') ?? [];
   int? base;
   bool land = false;
@@ -46,7 +47,14 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   int fingers = 1;
 
   @override
+  void initState() {
+    super.initState();
+    WakelockPlus.enable(); // পড়ার সময় স্ক্রিন বন্ধ হবে না
+  }
+
+  @override
   void dispose() {
+    WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     turn.dispose();
     zoom.dispose();
@@ -90,9 +98,15 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     widget.prefs.setInt('page', page);
   }
 
-  void toggleMark() {
+  void toggleDark() {
+    setState(() => dark = !dark);
+    widget.prefs.setInt(
+        'theme', dark ? widget.prefs.getInt('darkTheme') ?? 1 : 0);
+  }
+
+  void toggleMark(int n) {
     setState(() {
-      if (!marks.remove('$page')) marks.add('$page');
+      if (!marks.remove('$n')) marks.add('$n');
     });
     widget.prefs.setStringList('marks', marks);
   }
@@ -122,7 +136,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
           ),
         ),
       ),
-      ColoredBox(color: Colors.black.withOpacity(shade)),
+      ColoredBox(color: Color.fromRGBO(0, 0, 0, shade)),
     ]);
   }
 
@@ -169,6 +183,15 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     ]);
   }
 
+  Widget markButton(int n) => TextButton.icon(
+      onPressed: () => toggleMark(n),
+      icon: Icon(
+          marks.contains('$n')
+              ? Icons.bookmark_added
+              : Icons.bookmark_add_outlined,
+          color: Colors.white),
+      label: Text('$n', style: const TextStyle(color: Colors.white)));
+
   Widget button(IconData icon, VoidCallback tap) => IconButton(
       onPressed: tap, icon: Icon(icon, color: Colors.white, size: 30));
 
@@ -182,6 +205,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         backgroundColor: dark ? Colors.black : Colors.white,
         body: LayoutBuilder(builder: (context, box) {
           land = box.maxWidth > box.maxHeight;
+          final right = page.isEven ? page - 1 : page; // ডান পাশের পৃষ্ঠা
           final book = Center(
             child: AspectRatio(
               aspectRatio: land ? pageRatio * 2 : pageRatio,
@@ -238,15 +262,14 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                         child: Text('Hafezi Quran',
                             style: TextStyle(
                                 color: Colors.white, fontSize: 20))),
-                    button(dark ? Icons.light_mode : Icons.dark_mode, () {
-                      setState(() => dark = !dark);
-                      widget.prefs.setBool('dark', dark);
-                    }),
-                    button(
-                        marks.contains('$page')
-                            ? Icons.bookmark_added
-                            : Icons.bookmark_add_outlined,
-                        toggleMark),
+                    button(dark ? Icons.light_mode : Icons.dark_mode,
+                        toggleDark),
+                    // আড়াআড়িতে দুই পৃষ্ঠার জন্য দুটি বুকমার্ক বাটন
+                    if (land) ...[
+                      if (right < totalPages) markButton(right + 1),
+                      markButton(right),
+                    ] else
+                      markButton(page),
                   ]),
                 ),
               ),
@@ -265,7 +288,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                         button(Icons.keyboard_double_arrow_left,
                             () => jump(totalPages)),
                         button(Icons.chevron_left, () => go(1)),
-                        Chip(label: Text('$page')),
+                        Chip(
+                            label: Text(land && right < totalPages
+                                ? '$right-${right + 1}'
+                                : '$page')),
                         button(Icons.chevron_right, () => go(-1)),
                         button(Icons.keyboard_double_arrow_right,
                             () => jump(1)),
@@ -276,43 +302,5 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         }),
       ),
     );
-  }
-}
-
-class Saved extends StatefulWidget {
-  const Saved(this.prefs, {super.key});
-  final SharedPreferences prefs;
-  @override
-  State<Saved> createState() => _SavedState();
-}
-
-class _SavedState extends State<Saved> {
-  @override
-  Widget build(BuildContext context) {
-    ModalRoute.of(context);
-    final marks = widget.prefs.getStringList('marks') ?? [];
-    marks.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
-    if (marks.isEmpty) return const Center(child: Text('কোনো বুকমার্ক নেই'));
-    return ListView(children: [
-      for (final m in marks)
-        ListTile(
-          leading: const Icon(Icons.bookmark, color: green),
-          title: Text('পৃষ্ঠা ${label(int.parse(m))}'),
-          trailing: IconButton(
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () async {
-                marks.remove(m);
-                await widget.prefs.setStringList('marks', marks);
-                if (mounted) setState(() {});
-              }),
-          onTap: () async {
-            await widget.prefs.setInt('page', int.parse(m));
-            if (!context.mounted) return;
-            await Navigator.push(context,
-                MaterialPageRoute(builder: (_) => Reader(widget.prefs)));
-            if (mounted) setState(() {});
-          },
-        ),
-    ]);
   }
 }

@@ -4,20 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home.dart';
 
-int totalPages = 611;
-const pageRatio = 1080 / 1760;
+int totalPages = 612;
+const pageRatio = 1859 / 2999;
 const green = Color(0xFF2E7D32);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  try {
-    final text = await rootBundle.loadString('assets/pages/juz.txt');
-    for (final line in text.trim().split('\n')) {
-      final a = line.trim().split(' ');
-      if (a[0] == '0') totalPages = int.parse(a[1]);
-    }
-  } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
   runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -109,23 +102,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     final name = n.toString().padLeft(3, '0');
     return ColoredBox(
       color: Colors.white,
-      child: LayoutBuilder(
-        builder: (_, box) => Stack(fit: StackFit.expand, children: [
-          Image.asset('assets/pages/$name.webp',
-              fit: BoxFit.fill,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => Center(child: Text('$n'))),
-          if (n > 2)
-            Align(
-              alignment: const Alignment(0, -0.975),
-              child: Text(label(n),
-                  style: TextStyle(
-                      fontSize: box.maxWidth * 0.032,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black)),
-            ),
-        ]),
-      ),
+      child: Image.asset('assets/pages/$name.webp',
+          fit: BoxFit.fill,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => Center(child: Text('$n'))),
     );
   }
 
@@ -296,5 +276,43 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         }),
       ),
     );
+  }
+}
+
+class Saved extends StatefulWidget {
+  const Saved(this.prefs, {super.key});
+  final SharedPreferences prefs;
+  @override
+  State<Saved> createState() => _SavedState();
+}
+
+class _SavedState extends State<Saved> {
+  @override
+  Widget build(BuildContext context) {
+    ModalRoute.of(context);
+    final marks = widget.prefs.getStringList('marks') ?? [];
+    marks.sort((a, b) => int.parse(a).compareTo(int.parse(b)));
+    if (marks.isEmpty) return const Center(child: Text('কোনো বুকমার্ক নেই'));
+    return ListView(children: [
+      for (final m in marks)
+        ListTile(
+          leading: const Icon(Icons.bookmark, color: green),
+          title: Text('পৃষ্ঠা ${label(int.parse(m))}'),
+          trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                marks.remove(m);
+                await widget.prefs.setStringList('marks', marks);
+                if (mounted) setState(() {});
+              }),
+          onTap: () async {
+            await widget.prefs.setInt('page', int.parse(m));
+            if (!context.mounted) return;
+            await Navigator.push(context,
+                MaterialPageRoute(builder: (_) => Reader(widget.prefs)));
+            if (mounted) setState(() {});
+          },
+        ),
+    ]);
   }
 }

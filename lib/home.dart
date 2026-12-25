@@ -174,8 +174,8 @@ class _HomeState extends State<Home> {
                     final type = a[2] == 'm' ? 'مكية' : 'مدنية';
                     return card(a[1], '$type : ${a[3]} آيات',
                         () => open(int.parse(a[0])));
-                  }),
-              const Center(child: Text('বুকমার্ক শীঘ্রই আসছে')),
+                  })
+             Saved(widget.prefs),
             ]),
           ),
         ),

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'home.dart';
 
 int totalPages = 611;
 final juzStart = <int, int>{}; // পারা -> শুরুর পৃষ্ঠা

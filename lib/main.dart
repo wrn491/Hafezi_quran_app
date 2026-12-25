@@ -30,7 +30,7 @@ String label(int n) {
   if (n < 3 || n > 611) return '$n';
   var juz = n < 23 ? 1 : (n + 17) ~/ 20;
   if (juz > 30 || (juz == 30 && n < 587)) juz = n < 587 ? 29 : 30;
-  final start = juz == 1 ? 3 : 20 * juz - 17;
+  final start = juz == 1 ? 3 : juz == 30 ? 587 : 20 * juz - 17;
   return '$n ($juz:${n - start + 1})';
 }
 

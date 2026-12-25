@@ -23,7 +23,7 @@ Future<void> main() async {
     }
   } catch (_) {}
   final prefs = await SharedPreferences.getInstance();
-  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: Reader(prefs)));
+  runApp(MaterialApp(debugShowCheckedModeBanner: false, home: Home(prefs)));
 }
 
 String label(int n) {

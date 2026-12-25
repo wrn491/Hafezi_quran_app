@@ -23,7 +23,7 @@ jobs:
           mkdir -p assets/pages
           ls /tmp/src/assets/pages/page_*.jpg | xargs -P 4 -I{} sh -c 'n=$(basename {} .jpg); convert {} -resize "900>" -colorspace Gray -colors 4 -define webp:lossless=true assets/pages/${n#page_}.webp'
           echo "0 612" > assets/pages/juz.txt
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17

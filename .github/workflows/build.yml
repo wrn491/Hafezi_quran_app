@@ -5,6 +5,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::KEYSTORE_BASE64 / KEYSTORE_PASSWORD secret missing"; exit 1; }
       - name: Get font
         run: |
           mkdir -p assets/fonts
@@ -24,7 +30,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter create --platforms=android --project-name quran_app .
+      - run: flutter create --platforms=android --org com.github.wrn491 --project-name quran_app .
       - run: sed -i 's/android:label="[^"]*"/android:label="Hafezi Quran"/' android/app/src/main/AndroidManifest.xml
       - name: App icon
         run: |
@@ -33,7 +39,19 @@ jobs:
             convert /tmp/icon.png -resize ${s#*:}x${s#*:} android/app/src/main/res/mipmap-${s%:*}/ic_launcher.png
           done
       - run: flutter pub get
-      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release --split-per-abi --build-number=${{ github.run_number }}
+      - name: Sign APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          SIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in build/app/outputs/flutter-apk/*-release.apk; do
+            $SIGNER sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-key-alias hafezi --ks-pass env:KEYSTORE_PASSWORD "$apk"
+            $SIGNER verify "$apk"
+          done
+          rm "$RUNNER_TEMP/release.p12"
       - uses: actions/upload-artifact@v4
         with:
           name: Hafezi Quran apk

@@ -71,7 +71,7 @@ May Allah accept it from everyone who uses, shares, or contributes to it.
 
 | Home | Surah List | Reading Page |
 | :---: | :---: | :---: |
-| Coming Soon | Coming Soon | Coming Soon |
+| <img src="home.png" width="250"> | <img src="surah-list.png" width="250"> | <img src="reading.png" width="250"> |
 
 ---
 

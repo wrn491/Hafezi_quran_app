@@ -37,7 +37,7 @@ This app is **open and free for the entire Muslim Ummah**, now and always, In Sh
 - ⚙️ **Settings** — customize the app your way
 - 🌙 **Dark & AMOLED Mode** — comfortable reading at night
 - ☀️ **Light Mode** — clean and bright look
-- 🌐 **English Translation** — read the meaning alongside
+- 🌐 **English interface** — read the meaning alongside
 
 ---
 

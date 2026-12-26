@@ -40,7 +40,11 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
   late bool dark = widget.prefs.getBool('dark') ?? false;
   late List<String> marks = widget.prefs.getStringList('marks') ?? [];
-  int? base;
+  int? to; // যে পৃষ্ঠায় উল্টানো হচ্ছে
+  int dir = 1; // 1 = সামনে, -1 = পেছনে
+  bool dragging = false;
+  bool settling = false;
+  double startX = 0;
   bool land = false;
   bool bars = false;
   bool zoomed = false;
@@ -73,29 +77,80 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   }
 
   void jump(int n) {
-    if (turn.isAnimating) return;
+    if (to != null) return;
     resetZoom();
     setState(() => page = n);
     widget.prefs.setInt('page', n);
   }
 
-  Future<void> go(int dir) async {
-    if (turn.isAnimating) return;
-    final current = land && page.isEven ? page - 1 : page;
-    final target = current + dir * (land ? 2 : 1);
-    if (target < 1 || target > totalPages) return;
+  // আড়াআড়ি জোড়া: 0 = কভার (১) একা, তারপর (২,৩), (৪,৫) ... শেষে ৬১২ একা
+  int? rightOf(int k) => k == 0 ? null : 2 * k;
+  int? leftOf(int k) => 2 * k + 1 > totalPages ? null : 2 * k + 1;
+
+  bool begin(int d) {
+    if (to != null) return false;
+    int target;
+    if (land) {
+      final k = page ~/ 2 + d;
+      if (k < 0 || k > totalPages ~/ 2) return false;
+      target = rightOf(k) ?? 1;
+    } else {
+      target = page + d;
+      if (target < 1 || target > totalPages) return false;
+    }
     resetZoom();
+    turn.value = 0;
     setState(() {
-      base = dir > 0 ? current : target;
-      turn.value = dir > 0 ? 0 : 1;
+      dir = d;
+      to = target;
     });
-    await (dir > 0 ? turn.forward() : turn.reverse());
+    return true;
+  }
+
+  // done = true হলে পাতা উল্টে যাবে, না হলে আগের জায়গায় ফিরবে
+  Future<void> settle(bool done) async {
+    final target = to;
+    if (target == null || settling) return;
+    settling = true;
+    await turn.animateTo(done ? 1 : 0, curve: Curves.easeOut);
     if (!mounted) return;
     setState(() {
-      page = target;
-      base = null;
+      if (done) page = target;
+      to = null;
+      settling = false;
     });
-    widget.prefs.setInt('page', page);
+    if (done) widget.prefs.setInt('page', target);
+  }
+
+  void go(int d) {
+    if (begin(d)) settle(true);
+  }
+
+  void dragUpdate(ScaleUpdateDetails d, double width) {
+    fingers = max(fingers, d.pointerCount);
+    if (fingers > 1 || zoom.value.getMaxScaleOnAxis() > 1.05) {
+      if (dragging) {
+        dragging = false;
+        settle(false);
+      }
+      return;
+    }
+    final dx = d.focalPoint.dx - startX;
+    if (!dragging && dx.abs() > 8) dragging = begin(dx > 0 ? 1 : -1);
+    if (dragging) turn.value = (dx * dir / (width * 0.7)).clamp(0.0, 1.0);
+  }
+
+  void dragEnd(ScaleEndDetails d) {
+    final z = zoom.value.getMaxScaleOnAxis() > 1.05;
+    setState(() => zoomed = z);
+    final v = d.velocity.pixelsPerSecond.dx;
+    if (dragging) {
+      dragging = false;
+      final speed = v * dir;
+      settle(speed > 200 || (turn.value > 0.4 && speed > -200));
+    } else if (fingers == 1 && !z && v.abs() > 200) {
+      go(v > 0 ? 1 : -1);
+    }
   }
 
   // শুধু কোরআনের পৃষ্ঠার ডার্ক মোড, অ্যাপের থিম থেকে আলাদা
@@ -149,38 +204,74 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
       );
 
   Widget single() {
-    final p = base;
-    if (p == null) return shaded(page, spineRight: true);
-    final t = Curves.easeInOut.transform(turn.value);
+    final next = to;
+    if (next == null) return shaded(page, spineRight: true);
+    final t = turn.value;
+    final front = dir > 0 ? page : next; // যে পাতাটি নড়ছে
+    final lift = dir > 0 ? t : 1 - t;
     return Stack(fit: StackFit.expand, children: [
-      shaded(p + 1, spineRight: true),
-      if (t < 1)
-        leaf(shaded(p, spineRight: true, shade: t * 0.3), -t * pi / 2,
-            Alignment.centerRight),
+      shaded(dir > 0 ? next : page,
+          spineRight: true, shade: (1 - lift) * 0.25),
+      if (lift < 1)
+        leaf(shaded(front, spineRight: true, shade: lift * 0.35),
+            -lift * pi / 2, Alignment.centerRight),
     ]);
   }
 
   Widget spread() {
-    final p = base ?? (page.isEven ? page - 1 : page);
-    final t = base == null ? 0.0 : Curves.easeInOut.transform(turn.value);
-    final s = sin(t * pi) * 0.25;
-    Widget? leftLeaf, rightLeaf;
-    if (base != null && t < 0.5) {
-      leftLeaf = leaf(shaded(p + 1, spineRight: true, shade: s), -t * pi,
-          Alignment.centerRight);
-    } else if (base != null) {
-      rightLeaf = leaf(shaded(p + 2, spineRight: false, shade: s),
-          (1 - t) * pi, Alignment.centerLeft);
-    }
-    Widget half(Widget under, Widget? top) => Expanded(
-        child: Stack(
-            fit: StackFit.expand,
-            clipBehavior: Clip.none,
-            children: [under, if (top != null) top]));
-    return Row(textDirection: TextDirection.ltr, children: [
-      half(shaded(base == null ? p + 1 : p + 3, spineRight: true), leftLeaf),
-      half(shaded(p, spineRight: false), rightLeaf),
-    ]);
+    return LayoutBuilder(builder: (context, box) {
+      final half = box.maxWidth / 2;
+      final a = page ~/ 2;
+      final next = to;
+      final b = next == null ? a : next ~/ 2;
+      final t = next == null ? 0.0 : turn.value;
+      final forward = dir > 0;
+
+      // একটি মাত্র পৃষ্ঠা থাকলে (বন্ধ কোরআন) সেটি মাঝখানে আসে
+      double offset(int k) => rightOf(k) == null
+          ? half / 2
+          : leftOf(k) == null
+              ? -half / 2
+              : 0;
+
+      Widget place(int? n, bool onLeft, [Widget? child]) => Positioned(
+          left: onLeft ? 0 : half,
+          top: 0,
+          bottom: 0,
+          width: half,
+          child: n == null
+              ? const SizedBox()
+              : child ?? shaded(n, spineRight: onLeft));
+
+      Widget? moving;
+      if (next != null) {
+        final first = t < 0.5; // অর্ধেক পর্যন্ত সামনের পিঠ, তারপর পেছনের
+        final onLeft = first == forward;
+        final k = first ? a : b;
+        final n = onLeft ? leftOf(k) : rightOf(k);
+        final angle = (first ? t : 1 - t) * pi;
+        if (n != null) {
+          moving = place(
+              n,
+              onLeft,
+              leaf(
+                  shaded(n, spineRight: onLeft, shade: sin(t * pi) * 0.3),
+                  onLeft ? -angle : angle,
+                  onLeft ? Alignment.centerRight : Alignment.centerLeft));
+        }
+      }
+
+      final underLeft = leftOf(forward ? b : a);
+      final underRight = rightOf(forward ? a : b);
+      return Transform.translate(
+        offset: Offset(offset(a) + (offset(b) - offset(a)) * t, 0),
+        child: Stack(clipBehavior: Clip.none, children: [
+          place(underRight, false),
+          place(underLeft, true),
+          if (moving != null) moving,
+        ]),
+      );
+    });
   }
 
   Widget markButton(int n) => TextButton.icon(
@@ -205,7 +296,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         backgroundColor: dark ? Colors.black : Colors.white,
         body: LayoutBuilder(builder: (context, box) {
           land = box.maxWidth > box.maxHeight;
-          final right = page.isEven ? page - 1 : page; // ডান পাশের পৃষ্ঠা
+          final k = page ~/ 2;
+          final shown = land
+              ? [rightOf(k), leftOf(k)].whereType<int>().toList()
+              : [page];
           final book = Center(
             child: AspectRatio(
               aspectRatio: land ? pageRatio * 2 : pageRatio,
@@ -223,15 +317,12 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                 transformationController: zoom,
                 minScale: 1,
                 maxScale: 4,
-                onInteractionStart: (d) => fingers = d.pointerCount,
-                onInteractionUpdate: (d) =>
-                    fingers = max(fingers, d.pointerCount),
-                onInteractionEnd: (d) {
-                  final z = zoom.value.getMaxScaleOnAxis() > 1.05;
-                  setState(() => zoomed = z);
-                  final v = d.velocity.pixelsPerSecond.dx;
-                  if (fingers == 1 && !z && v.abs() > 200) go(v > 0 ? 1 : -1);
+                onInteractionStart: (d) {
+                  fingers = d.pointerCount;
+                  startX = d.focalPoint.dx;
                 },
+                onInteractionUpdate: (d) => dragUpdate(d, box.maxWidth),
+                onInteractionEnd: dragEnd,
                 child: SizedBox(
                   width: box.maxWidth,
                   height: box.maxHeight,
@@ -265,11 +356,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                     button(dark ? Icons.light_mode : Icons.dark_mode,
                         toggleDark),
                     // আড়াআড়িতে দুই পৃষ্ঠার জন্য দুটি বুকমার্ক বাটন
-                    if (land) ...[
-                      if (right < totalPages) markButton(right + 1),
-                      markButton(right),
-                    ] else
-                      markButton(page),
+                    for (final n in shown.reversed) markButton(n),
                   ]),
                 ),
               ),
@@ -288,10 +375,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                         button(Icons.keyboard_double_arrow_left,
                             () => jump(totalPages)),
                         button(Icons.chevron_left, () => go(1)),
-                        Chip(
-                            label: Text(land && right < totalPages
-                                ? '$right-${right + 1}'
-                                : '$page')),
+                        Chip(label: Text(shown.join('-'))),
                         button(Icons.chevron_right, () => go(-1)),
                         button(Icons.keyboard_double_arrow_right,
                             () => jump(1)),

@@ -106,7 +106,12 @@ Please open an **Issue** and let us know. Your feedback helps us serve the Ummah
 
 ## 📜 License
 
-This project is free to use, share, and distribute for the benefit of the Muslim Ummah. 🌍
+This project is licensed under **CC BY-NC-SA 4.0**.
+
+Free to use, share, and improve for the benefit of the Muslim Ummah. 🤲
+Selling this app or adding advertisements is not allowed.
+
+See the [LICENSE](LICENSE) file for details.
 
 Please do not add advertisements or sell this app.
 

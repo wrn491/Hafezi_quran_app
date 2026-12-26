@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'main.dart';
 
 // নাম|শুরুর সূরা-আয়াত|শেষ সূরা-আয়াত
@@ -102,10 +104,38 @@ class _HomeState extends State<Home> {
     open(juzPage(j) + p - 1);
   }
 
+  Future<void> about() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (c) => Theme(
+        data: theme,
+        child: AlertDialog(
+          title: const Text('Hafezi Quran'),
+          content: Text(
+              '${t('ভার্সন', 'Version')}: ${info.version} (${info.buildNumber})\n\n'
+              '${t('এটি একটি ওপেন সোর্স অ্যাপ। ভালো লাগলে GitHub-এ একটি স্টার ⭐ দিয়ে উৎসাহ দিন।', 'This is an open source app. If you like it, please give it a star ⭐ on GitHub.')}'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: Text(t('বন্ধ করুন', 'Close'))),
+            FilledButton(
+                onPressed: () => launchUrl(
+                    Uri.parse('https://github.com/wrn491/Hafezi_quran_app'),
+                    mode: LaunchMode.externalApplication),
+                child: const Text('GitHub')),
+          ],
+        ),
+      ),
+    );
+  }
+
   void settings() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (_) => StatefulBuilder(builder: (_, refresh) {
         void change(VoidCallback f) {
           setState(f);
@@ -120,7 +150,7 @@ class _HomeState extends State<Home> {
           child: Material(
             color: cardColor,
             child: SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(t('অ্যাপের থিম', 'App theme')),
@@ -144,6 +174,12 @@ class _HomeState extends State<Home> {
                     ],
                     selected: {en},
                     onSelectionChanged: (s) => change(() => en = s.first),
+                  ),
+                  const SizedBox(height: 12),
+                  ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: Text(t('অ্যাপ সম্পর্কে', 'About')),
+                    onTap: about,
                   ),
                 ]),
               ),

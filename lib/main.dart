@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +36,7 @@ class Reader extends StatefulWidget {
 
 class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   late final turn = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 600));
+      vsync: this, duration: const Duration(milliseconds: 900));
   final zoom = TransformationController();
   late int page = (widget.prefs.getInt('page') ?? 1).clamp(1, totalPages);
   late bool dark = widget.prefs.getBool('dark') ?? false;
@@ -45,6 +46,10 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   bool dragging = false;
   bool settling = false;
   double startX = 0;
+  double tilt = 0.15; // পাতার কোন কোনা আগে উঠবে
+  double viewHeight = 1;
+  final images = <int, ui.Image>{};
+  final loading = <int>{};
   bool land = false;
   bool bars = false;
   bool zoomed = false;
@@ -60,6 +65,9 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   void dispose() {
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    for (final image in images.values) {
+      image.dispose();
+    }
     turn.dispose();
     zoom.dispose();
     super.dispose();
@@ -112,7 +120,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     final target = to;
     if (target == null || settling) return;
     settling = true;
-    await turn.animateTo(done ? 1 : 0, curve: Curves.easeOut);
+    await turn.animateTo(done ? 1 : 0, curve: Curves.easeInOut);
     if (!mounted) return;
     setState(() {
       if (done) page = target;
@@ -123,6 +131,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
   }
 
   void go(int d) {
+    tilt = 0.15;
     if (begin(d)) settle(true);
   }
 
@@ -137,7 +146,7 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     }
     final dx = d.focalPoint.dx - startX;
     if (!dragging && dx.abs() > 8) dragging = begin(dx > 0 ? 1 : -1);
-    if (dragging) turn.value = (dx * dir / (width * 0.7)).clamp(0.0, 1.0);
+    if (dragging) turn.value = (dx * dir / (width * 0.85)).clamp(0.0, 1.0);
   }
 
   void dragEnd(ScaleEndDetails d) {
@@ -166,12 +175,46 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     widget.prefs.setStringList('marks', marks);
   }
 
+  String asset(int n) => 'assets/pages/${n.toString().padLeft(3, '0')}.webp';
+
+  // অ্যানিমেশনের জন্য আশেপাশের পৃষ্ঠার ছবি আগে থেকে লোড করা
+  void load(int n) {
+    if (n < 1 || n > totalPages || images.containsKey(n) || !loading.add(n)) {
+      return;
+    }
+    final stream = AssetImage(asset(n)).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, synchronous) {
+      stream.removeListener(listener);
+      loading.remove(n);
+      if (mounted) {
+        images[n] = info.image.clone();
+        if (!synchronous) setState(() {});
+      }
+      info.dispose();
+    }, onError: (error, stack) {
+      stream.removeListener(listener);
+      loading.remove(n);
+    });
+    stream.addListener(listener);
+  }
+
+  void preload() {
+    for (var n = page - 3; n <= page + 4; n++) {
+      load(n);
+    }
+    images.removeWhere((n, image) {
+      final far = (n - page).abs() > 8;
+      if (far) image.dispose();
+      return far;
+    });
+  }
+
   Widget sheet(int n) {
     if (n > totalPages) return const ColoredBox(color: Colors.white);
-    final name = n.toString().padLeft(3, '0');
     return ColoredBox(
       color: Colors.white,
-      child: Image.asset('assets/pages/$name.webp',
+      child: Image.asset(asset(n),
           fit: BoxFit.fill,
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => Center(child: Text('$n'))),
@@ -195,26 +238,33 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
     ]);
   }
 
-  Widget leaf(Widget child, double angle, Alignment hinge) => Transform(
-        alignment: hinge,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.0006)
-          ..rotateY(angle),
-        child: child,
-      );
+  Widget curl(
+          {required int front,
+          int? back,
+          required bool onLeft,
+          required double progress,
+          required bool twoPages}) =>
+      Positioned.fill(
+          child: CustomPaint(
+              painter: CurlPainter(
+                  front: images[front],
+                  back: back == null ? null : images[back],
+                  onLeft: onLeft,
+                  t: progress,
+                  tilt: tilt,
+                  twoPages: twoPages)));
 
   Widget single() {
     final next = to;
     if (next == null) return shaded(page, spineRight: true);
-    final t = turn.value;
-    final front = dir > 0 ? page : next; // যে পাতাটি নড়ছে
-    final lift = dir > 0 ? t : 1 - t;
-    return Stack(fit: StackFit.expand, children: [
-      shaded(dir > 0 ? next : page,
-          spineRight: true, shade: (1 - lift) * 0.25),
-      if (lift < 1)
-        leaf(shaded(front, spineRight: true, shade: lift * 0.35),
-            -lift * pi / 2, Alignment.centerRight),
+    final forward = dir > 0;
+    return Stack(clipBehavior: Clip.none, fit: StackFit.expand, children: [
+      shaded(forward ? next : page, spineRight: true),
+      curl(
+          front: forward ? page : next,
+          onLeft: true,
+          progress: forward ? turn.value : 1 - turn.value,
+          twoPages: false),
     ]);
   }
 
@@ -243,24 +293,6 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
               ? const SizedBox()
               : child ?? shaded(n, spineRight: onLeft));
 
-      Widget? moving;
-      if (next != null) {
-        final first = t < 0.5; // অর্ধেক পর্যন্ত সামনের পিঠ, তারপর পেছনের
-        final onLeft = first == forward;
-        final k = first ? a : b;
-        final n = onLeft ? leftOf(k) : rightOf(k);
-        final angle = (first ? t : 1 - t) * pi;
-        if (n != null) {
-          moving = place(
-              n,
-              onLeft,
-              leaf(
-                  shaded(n, spineRight: onLeft, shade: sin(t * pi) * 0.3),
-                  onLeft ? -angle : angle,
-                  onLeft ? Alignment.centerRight : Alignment.centerLeft));
-        }
-      }
-
       final underLeft = leftOf(forward ? b : a);
       final underRight = rightOf(forward ? a : b);
       return Transform.translate(
@@ -268,7 +300,13 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         child: Stack(clipBehavior: Clip.none, children: [
           place(underRight, false),
           place(underLeft, true),
-          if (moving != null) moving,
+          if (next != null)
+            curl(
+                front: (forward ? leftOf(a) : rightOf(a))!,
+                back: forward ? rightOf(b) : leftOf(b),
+                onLeft: forward,
+                progress: t,
+                twoPages: true),
         ]),
       );
     });
@@ -296,6 +334,8 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
         backgroundColor: dark ? Colors.black : Colors.white,
         body: LayoutBuilder(builder: (context, box) {
           land = box.maxWidth > box.maxHeight;
+          viewHeight = box.maxHeight;
+          preload();
           final k = page ~/ 2;
           final shown = land
               ? [rightOf(k), leftOf(k)].whereType<int>().toList()
@@ -320,6 +360,9 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
                 onInteractionStart: (d) {
                   fingers = d.pointerCount;
                   startX = d.focalPoint.dx;
+                  if (to == null) {
+                    tilt = (d.focalPoint.dy / viewHeight - 0.5) * 0.7;
+                  }
                 },
                 onInteractionUpdate: (d) => dragUpdate(d, box.maxWidth),
                 onInteractionEnd: dragEnd,
@@ -387,4 +430,134 @@ class _ReaderState extends State<Reader> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+// পাতাটিকে একটি সিলিন্ডারের গায়ে গুটিয়ে উল্টানো হয়
+class CurlPainter extends CustomPainter {
+  CurlPainter(
+      {required this.front,
+      required this.back,
+      required this.onLeft,
+      required this.t,
+      required this.tilt,
+      required this.twoPages});
+  final ui.Image? front;
+  final ui.Image? back; // null হলে পেছনের পিঠ সাদা কাগজ
+  final bool onLeft;
+  final double t;
+  final double tilt;
+  final bool twoPages;
+
+  static const cols = 60;
+  static const rows = 24;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = twoPages ? size.width / 2 : size.width;
+    final h = size.height;
+    final spine = twoPages || onLeft ? w : 0.0;
+    final side = onLeft ? -1.0 : 1.0;
+
+    final radius = w * 0.14 * sin(pi * t);
+    final fold = w * (1 - t) - pi * radius / 2;
+    final limit = atan(max(fold, 0.0) / (h / 2)); // বাঁধাইয়ের দিক স্থির থাকে
+    final angle = (tilt * sin(pi * t)).clamp(-limit, limit);
+    final nx = cos(angle), ny = sin(angle);
+
+    final points = <Offset>[];
+    final bends = <double>[];
+    for (var i = 0; i <= cols; i++) {
+      for (var j = 0; j <= rows; j++) {
+        var u = w * i / cols;
+        var v = h * j / rows;
+        final d = (u - fold) * nx + (v - h / 2) * ny;
+        var bend = 0.0;
+        var z = 0.0;
+        if (d > 0) {
+          bend = radius > 0.01 ? min(d / radius, pi) : pi;
+          final moved = d < pi * radius ? radius * sin(bend) : pi * radius - d;
+          u += (moved - d) * nx;
+          v += (moved - d) * ny;
+          z = radius * (1 - cos(bend));
+        }
+        final scale = 4 * w / (4 * w - z);
+        points.add(Offset(
+            spine + side * u * scale, h / 2 + (v - h / 2) * scale));
+        bends.add(bend);
+      }
+    }
+
+    int at(int i, int j) => i * (rows + 1) + j;
+
+    // নিচের পৃষ্ঠায় পাতার ছায়া
+    final outline = Path()..moveTo(points[0].dx, points[0].dy);
+    for (var i = 1; i <= cols; i++) {
+      outline.lineTo(points[at(i, 0)].dx, points[at(i, 0)].dy);
+    }
+    for (var j = 1; j <= rows; j++) {
+      outline.lineTo(points[at(cols, j)].dx, points[at(cols, j)].dy);
+    }
+    for (var i = cols - 1; i >= 0; i--) {
+      outline.lineTo(points[at(i, rows)].dx, points[at(i, rows)].dy);
+    }
+    canvas.drawPath(
+        outline,
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, 0.35 * sin(pi * t))
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));
+
+    // আগে সামনের পিঠ, তারপর তার ওপরে পেছনের পিঠ
+    for (final isBack in [false, true]) {
+      final image = isBack ? back ?? front : front;
+      // বাম পাশের পৃষ্ঠার ছবি উল্টো দিক থেকে মাপা হয়
+      final mirrored = onLeft != isBack;
+      final positions = <Offset>[];
+      final texture = <Offset>[];
+      final shade = <Color>[];
+      for (var i = 0; i < cols; i++) {
+        for (var j = 0; j < rows; j++) {
+          final middle = (bends[at(i, j)] + bends[at(i + 1, j + 1)]) / 2;
+          if ((middle > pi / 2) != isBack) continue;
+          for (final c in [
+            [i, j],
+            [i + 1, j],
+            [i, j + 1],
+            [i + 1, j],
+            [i + 1, j + 1],
+            [i, j + 1],
+          ]) {
+            final k = at(c[0], c[1]);
+            positions.add(points[k]);
+            final x = mirrored ? 1 - c[0] / cols : c[0] / cols;
+            texture.add(Offset(x * (image?.width ?? 1),
+                c[1] / rows * (image?.height ?? 1)));
+            shade.add(Color.fromRGBO(0, 0, 0, 0.3 * sin(bends[k])));
+          }
+        }
+      }
+      if (positions.isEmpty) continue;
+      final plain = ui.Vertices(ui.VertexMode.triangles, positions);
+      canvas.drawVertices(plain, BlendMode.srcOver, Paint()..color = Colors.white);
+      if (image != null) {
+        final paint = Paint()
+          ..shader = ui.ImageShader(image, TileMode.clamp, TileMode.clamp,
+              Matrix4.identity().storage,
+              filterQuality: FilterQuality.medium);
+        // একক পৃষ্ঠার পেছনে লেখা হালকা আবছা দেখা যায়
+        if (isBack && back == null) paint.color = const Color(0x14000000);
+        canvas.drawVertices(
+            ui.Vertices(ui.VertexMode.triangles, positions,
+                textureCoordinates: texture),
+            BlendMode.srcOver,
+            paint);
+      }
+      canvas.drawVertices(
+          ui.Vertices(ui.VertexMode.triangles, positions, colors: shade),
+          BlendMode.dst,
+          Paint());
+    }
+  }
+
+  @override
+  bool shouldRepaint(CurlPainter old) => true;
 }

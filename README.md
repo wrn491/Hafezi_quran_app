@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Android-green)
 ![Ads](https://img.shields.io/badge/Ads-None-brightgreen)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
-![License](https://img.shields.io/badge/License-Free%20for%20Ummah-blue)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-blue)
 
 ---
 

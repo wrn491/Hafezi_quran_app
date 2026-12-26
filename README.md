@@ -34,6 +34,10 @@ This app is **open and free for the entire Muslim Ummah**, now and always, In Sh
 - 🪶 **Ultra Lightweight** — small size, fast, and smooth on any phone
 - 🔋 **Battery Friendly** — no background tracking, no data collection
 - 🔒 **Privacy First** — no account, no sign-up, no tracking
+- ⚙️ **Settings** — customize the app your way
+- 🌙 **Dark & AMOLED Mode** — comfortable reading at night
+- ☀️ **Light Mode** — clean and bright look
+- 🌐 **English Translation** — read the meaning alongside
 
 ---
 

@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Android-green)
 ![Ads](https://img.shields.io/badge/Ads-None-brightgreen)
 ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-blue)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue)
 
 ---
 
@@ -37,7 +37,7 @@ This app is **open and free for the entire Muslim Ummah**, now and always, In Sh
 - ⚙️ **Settings** — customize the app your way
 - 🌙 **Dark & AMOLED Mode** — comfortable reading at night
 - ☀️ **Light Mode** — clean and bright look
-- 🌐 **English interface** — read the meaning alongside
+- 🌐 **Bangla & English interface** — choose your menu language
 
 ---
 
@@ -106,14 +106,16 @@ Please open an **Issue** and let us know. Your feedback helps us serve the Ummah
 
 ## 📜 License
 
-This project is licensed under **CC BY-NC-SA 4.0**.
+The **source code** is licensed under **GPL-3.0**. See the [LICENSE](LICENSE) file.
 
-Free to use, share, and improve for the benefit of the Muslim Ummah. 🤲
-Selling this app or adding advertisements is not allowed.
+The Quran page images, the app's fonts and other third-party material are **not** covered by this license.
 
-See the [LICENSE](LICENSE) file for details.
+---
 
-Please do not add advertisements or sell this app.
+## 🙏 Credits
+
+- **Page images:** Imdadia Library's 15-line Hafezi Quran print, obtained from [Sany655/quran-hafezi-imdadia](https://github.com/Sany655/quran-hafezi-imdadia). All rights to the pages remain with their owners.
+- **Arabic font:** [Amiri](https://github.com/google/fonts/tree/main/ofl/amiri), SIL Open Font License 1.1.
 
 ---
 

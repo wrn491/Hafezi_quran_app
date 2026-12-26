@@ -247,16 +247,25 @@ class _HomeState extends State<Home> {
             input(juz, t('পারা নাম্বার', 'Juz')),
             const SizedBox(width: 10),
             input(page, t('পৃষ্ঠা নাম্বার', 'Page')),
-            IconButton(
-                onPressed: jump,
-                icon: Icon(Icons.arrow_circle_right, color: accent, size: 34)),
           ]),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          // খোঁজার বোতাম: ঘরগুলোর ঠিক নিচে, ভরাট রঙে
           SizedBox(
             width: double.infinity,
-            child: FilledButton.tonal(
+            child: FilledButton.icon(
+                onPressed: jump,
+                icon: const Icon(Icons.search),
+                label: Text(t('পৃষ্ঠায় যান', 'Go to page'))),
+          ),
+          const SizedBox(height: 14),
+          // শেষ পড়া: আলাদা ধরনের বোতাম, কোন পৃষ্ঠা তা লেখা থাকে
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
                 onPressed: () => open(),
-                child: Text(t('পড়া চালিয়ে যান', 'Continue reading'))),
+                icon: const Icon(Icons.history),
+                label: Text(
+                    '${t('শেষ পড়া চালিয়ে যান', 'Continue last read')}  •  ${label(widget.prefs.getInt('page') ?? 1)}')),
           ),
           TabBar(labelColor: accent, tabs: [
             Tab(text: t('পারা', 'Juz')),
